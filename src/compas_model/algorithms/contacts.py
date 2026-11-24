@@ -3,8 +3,12 @@ import numpy as np
 from compas.datastructures import Mesh
 from compas.geometry import Brep
 from compas.geometry import Frame
+from compas.geometry import Line
+from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import bestfit_frame
+from compas.geometry import distance_point_line
+from compas.geometry import is_coplanar
 from compas.linalg import cross_vectors
 from compas.linalg import dot_vectors
 from compas.linalg import length_vector
@@ -191,14 +195,18 @@ def brep_brep_contacts(
             if a_face.area < minimum_area:
                 continue
 
-            a_polygons: list[Polygon] = a_face.to_polygons()  # type: ignore[reportAttributeAccessIssue]
+            a_polygons = _face_polygons(a_face)
+            if not is_coplanar(a_polygons[0].points, tol=max(tolerance, 1e-9)):
+                continue  # a curved face has no planar contact
             a_normal = a_polygons[0].normal().unitized()
 
             for b_face in b_faces:
                 if b_face.area < minimum_area:
                     continue
 
-                b_polygons: list[Polygon] = b_face.to_polygons()  # type: ignore[reportAttributeAccessIssue]
+                b_polygons = _face_polygons(b_face)
+                if not is_coplanar(b_polygons[0].points, tol=max(tolerance, 1e-9)):
+                    continue
                 b_normal = b_polygons[0].normal().unitized()
 
                 if not is_opposite_normal_normal(a_normal, b_normal):
@@ -216,6 +224,35 @@ def brep_brep_contacts(
                 contacts.extend(_contacts_from_regions(regions, contacttype))
 
     return contacts
+
+
+def _face_polygons(face, curve_samples: int = 32) -> list[Polygon]:
+    """The loops of a BRep face as polygons: the outer boundary first, then the holes.
+
+    A loop with straight edges only is the polygon of its vertices. A loop with a
+    curved edge (a circle, an arc, a spline) is sampled along its edges: the polygon
+    of its vertices leaves the curve out, and a loop of one circle has one vertex.
+    """
+    polygons = []
+    for loop in face.loops:
+        edges = loop.edges
+        if all(edge.is_line for edge in edges):
+            polygons.append(loop.to_polygon())
+            continue
+        points: list[Point] = []
+        for edge in edges:
+            adaptor = edge.occ_adaptor  # the sampling is specific to OCC, as the face overlap above
+            start, end = adaptor.FirstParameter(), adaptor.LastParameter()
+            samples = [adaptor.Value(start + (end - start) * i / curve_samples) for i in range(curve_samples + 1)]
+            sampled = [Point(sample.X(), sample.Y(), sample.Z()) for sample in samples]
+            chord = Line(sampled[0], sampled[-1])
+            if chord.length > 1e-9 and all(distance_point_line(point, chord) < 1e-9 for point in sampled[1:-1]):
+                sampled = [sampled[0], sampled[-1]]  # a straight edge, whatever its curve type
+            if edge.orientation == 1:  # TopAbs_REVERSED: the edge runs against the loop
+                sampled.reverse()
+            points.extend(sampled[:-1])  # the end of an edge is the start of the next
+        polygons.append(Polygon(points))
+    return polygons
 
 
 def polygon_polygon_overlap(

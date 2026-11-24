@@ -211,3 +211,62 @@ def test_contacts_reject_invalid_options(kwargs, message):
     mesh = Box(1, 1, 1).to_polygonal_surface().to_mesh()
     with pytest.raises(ValueError, match=message):
         mesh_mesh_contacts(mesh, mesh, **kwargs)
+
+
+def test_brep_contacts_with_a_round_hole_in_a_face():
+    # Two planks end to end, each 2 x 1 x 0.2 with a round core of radius 0.06 along its length.
+    # Expected (written before the first run): one contact, the end face less the core:
+    # 1 * 0.2 - pi * 0.06^2 = 0.18869 (the core is sampled with 32 points: 0.18876).
+    pytest.importorskip("compas_occ")
+    from compas.geometry import Brep
+    from compas.geometry import Cylinder
+    from compas.geometry import Frame
+
+    def plank(x):
+        box = Brep.from_box(Box(2, 1, 0.2, frame=Frame([x, 0, 0])))
+        core = Brep.from_cylinder(Cylinder(0.06, 2.2, frame=Frame([x, 0, 0], [0, 1, 0], [0, 0, 1])))
+        return Brep.from_boolean_difference(box, core)
+
+    contacts = brep_brep_contacts(plank(0), plank(2), minimum_area=1e-2)
+
+    assert len(contacts) == 1
+    assert contacts[0].size == pytest.approx(0.18869, abs=1e-3)
+    assert len(contacts[0].region.holes) == 1
+
+
+def test_brep_contacts_next_to_a_face_with_a_round_hole():
+    # A box on the long side of a plank: one contact of 1 x 0.2 on the side face; the end faces of the plank
+    # (each with a round hole) are not in the contact and must not stop the computation.
+    pytest.importorskip("compas_occ")
+    from compas.geometry import Brep
+    from compas.geometry import Cylinder
+    from compas.geometry import Frame
+
+    box = Brep.from_box(Box(2, 1, 0.2))
+    core = Brep.from_cylinder(Cylinder(0.06, 2.2, frame=Frame([0, 0, 0], [0, 1, 0], [0, 0, 1])))
+    plank = Brep.from_boolean_difference(box, core)
+    side = Brep.from_box(Box(1, 1, 0.2, frame=Frame([0, 1, 0])))
+
+    contacts = brep_brep_contacts(plank, side, minimum_area=1e-2)
+
+    assert len(contacts) == 1
+    assert contacts[0].size == pytest.approx(0.2)
+
+
+def test_brep_contacts_skip_curved_faces():
+    # Two cylinders side by side on a common base plate: each touches the plate on its flat end (pi * 0.25 = 0.785398;
+    # as a polygon of 32 sides 0.780361: corrected after the first run, the tolerance of 5e-3 was too small),
+    # and the curved faces are candidates of each other but give no planar contact and no error.
+    pytest.importorskip("compas_occ")
+    from compas.geometry import Brep
+    from compas.geometry import Cylinder
+    from compas.geometry import Frame
+
+    plate = Brep.from_box(Box(4, 2, 0.2, frame=Frame([0, 0, -0.1])))
+    left = Brep.from_cylinder(Cylinder(0.5, 1.0, frame=Frame([-0.5, 0, 0.5])))
+    right = Brep.from_cylinder(Cylinder(0.5, 1.0, frame=Frame([0.5, 0, 0.5])))
+
+    assert brep_brep_contacts(left, right, minimum_area=1e-2) == []
+    contacts = brep_brep_contacts(left, plate, minimum_area=1e-2)
+    assert len(contacts) == 1
+    assert contacts[0].size == pytest.approx(0.780361, abs=1e-5)  # the circle sampled with 32 points: 16 * 0.25 * sin(pi / 16)

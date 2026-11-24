@@ -889,3 +889,22 @@ def test_precise_collision_cache_is_invalidated_by_geometry_changes(monkeypatch)
     a.geometry = Box(1, 1, 1).to_polygonal_surface().to_mesh()
     assert a.is_collision(b, precision="precise")
     assert len(calls) == 6
+
+
+def test_a_group_is_left_out_of_contacts_and_collisions():
+    # Expected (written before the first run): a group has no geometry, so the model BVH leaves it out:
+    # two boxes that share a face below a group give one contact record and one collision pair.
+    model = Model()
+    group = model.add_element(Group(name="storey"))
+    a = model.add_element(MeshElement(Box(1, 1, 1).to_polygonal_surface().to_mesh(), name="a"), parent=group)
+    b = model.add_element(MeshElement(Box(1, 1, 1, frame=Frame([1, 0, 0])).to_polygonal_surface().to_mesh(), name="b"), parent=group)
+
+    assert group.is_empty
+
+    model.compute_contacts()
+    records = [record for record in model.interaction_records() if isinstance(record, ContactRecord)]
+    assert [{record.element_a, record.element_b} for record in records] == [{str(a.guid), str(b.guid)}]
+
+    for stage in ("model", "final"):
+        pairs = list(model.collisions(precision="fast", geometry_stage=stage))
+        assert [{id(first), id(second)} for first, second in pairs] == [{id(a), id(b)}]
