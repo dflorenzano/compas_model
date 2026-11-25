@@ -270,3 +270,21 @@ def test_brep_contacts_skip_curved_faces():
     contacts = brep_brep_contacts(left, plate, minimum_area=1e-2)
     assert len(contacts) == 1
     assert contacts[0].size == pytest.approx(0.780361, abs=1e-5)  # the circle sampled with 32 points: 16 * 0.25 * sin(pi / 16)
+
+
+@pytest.mark.parametrize("corner", [(0, 0), (1, 0), (1, 1), (0, 1)])
+def test_polygon_overlap_of_a_small_square_flush_in_a_corner_of_a_large_square(corner):
+    # A column 0.3 x 0.3 on a square slab 6.3 x 6.3, flush with two of its sides.
+    # Expected (written before the first run): the overlap is the small square, 0.09, at each of the four corners.
+    # The best-fit frame of a square lies along its diagonals, so the local coordinates carry rounding noise;
+    # in floating precision the overlay returned two points for the corner (0, 1). The coordinates are computed
+    # (6.3 - 0.15, not 6.15) because the failure depends on the last bit.
+    low, high = -0.15, 6.3 - 0.15
+    x, y = (high - 0.3 if corner[0] else low), (high - 0.3 if corner[1] else low)
+    large = Polygon([[low, low, 0], [high, low, 0], [high, high, 0], [low, high, 0]])
+    small = Polygon([[x, y, 0], [x, y + 0.3, 0], [x + 0.3, y + 0.3, 0], [x + 0.3, y, 0]])
+
+    regions = polygon_polygon_overlap(large, small, [0, 0, 1], 1e-6, 1e-2)
+
+    assert len(regions) == 1
+    assert regions[0].area == pytest.approx(0.09, abs=1e-6)

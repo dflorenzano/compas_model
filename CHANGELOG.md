@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Changed viewer element rendering to triangulate filled faces while displaying only original Mesh edges or BRep boundaries.
 * Simplified viewer state by making `ElementObject` the sole owner of its cached render geometry.
 * Changed viewer quality presets from fixed physical deflections to scale-aware, physically clamped deflections.
+* Fixed missed contacts between two regions with collinear edges (a small face flush in a corner of a square face): `intersection_planar_region_planar_region` computes the overlay on a grid of a thousandth of the tolerance.
 * Fixed model scene traversal to use the current element-tree API and ensured descendants share viewer render settings and caches.
 * Simplified the documentation navigation, API page tables of contents, and optional relationship backlinks.
 * Changed the interaction graph to index record GUIDs instead of owning unmanaged contact and modifier payload attributes.

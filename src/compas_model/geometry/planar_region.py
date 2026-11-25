@@ -231,7 +231,9 @@ def intersection_planar_region_planar_region(
     if not polygon_b.is_valid:
         raise ValueError("The second planar region is invalid in the shared plane.")
 
-    intersection = polygon_a.intersection(polygon_b)
+    # on a grid well below the tolerance: in floating precision GEOS can return only points for two regions with
+    # collinear edges that carry rounding noise from the change to local coordinates
+    intersection = polygon_a.intersection(polygon_b, grid_size=tolerance * 1e-3 or None)
     polygons = _polygon_components(intersection)
     polygons.sort(key=lambda polygon: (*polygon.bounds, polygon.area))
 
