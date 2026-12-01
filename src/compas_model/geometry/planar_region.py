@@ -14,6 +14,7 @@ from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Transformation
 from compas.geometry import bestfit_frame
+from compas.geometry import normal_polygon
 from compas.geometry import transform_points
 from compas.tolerance import TOL
 
@@ -77,7 +78,7 @@ class PlanarRegion(Geometry):
 
         if frame is None:
             frame = Frame(*bestfit_frame(exterior.points))
-            if frame.zaxis.dot(exterior.normal()) < 0:
+            if frame.zaxis.dot(normal_polygon(exterior.points)) < 0:
                 frame.invert()
 
         self.frame = frame.copy()
@@ -99,7 +100,9 @@ class PlanarRegion(Geometry):
 
     def _oriented_loop(self, loop: Polygon, *, matches_frame: bool) -> Polygon:
         points = [point.copy() for point in loop.points]
-        same_direction = loop.normal().dot(self.frame.zaxis) >= 0
+        # the winding from the area vector: `Polygon.normal()` takes its sign from the triangle (centroid, p0, p1),
+        # which is wrong for some concave loops, so a loop would be reversed again at every construction (and load)
+        same_direction = self.frame.zaxis.dot(normal_polygon(loop.points)) >= 0
         if same_direction is not matches_frame:
             points.reverse()
         return Polygon(points)

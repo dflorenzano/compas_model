@@ -7,6 +7,7 @@ from compas.geometry import Point
 from compas.geometry import Polygon
 from compas.geometry import Rotation
 from compas.geometry import Translation
+from compas.geometry import normal_polygon
 from compas.tolerance import TOL
 from compas_model.geometry import PlanarRegion
 from compas_model.geometry import intersection_planar_region_planar_region
@@ -113,3 +114,17 @@ def test_planar_region_intersection_rejects_non_coplanar_input_and_invalid_optio
         intersection_planar_region_planar_region(a, a, tolerance=-1)
     with pytest.raises(ValueError, match="minimum area"):
         intersection_planar_region_planar_region(a, a, minimum_area=-1)
+
+
+def test_planar_region_keeps_the_winding_of_a_concave_exterior_through_a_round_trip():
+    # the face of a wall with a door notch at its edge (Duplex, a wall-space contact). `Polygon.normal()` gives +z for
+    # both windings of this loop; with a frame that faces -z the loop was reversed at every construction and load
+    notched = polygon_xy([(0, 0), (2.23, 0), (2.23, 2.587), (0, 2.587), (0, 2.287), (0.745, 2.287), (0.745, 0.087), (0, 0.087)])
+    down = Frame([0, 0, 0], [1, 0, 0], [0, -1, 0])
+    for loop in (notched, Polygon(list(reversed(notched.points)))):
+        region = PlanarRegion(loop, frame=down)
+        loaded = json_loads(json_dumps(region))
+
+        assert down.zaxis.dot(normal_polygon(region.exterior.points)) > 0
+        assert loaded.exterior.points == region.exterior.points
+        assert TOL.is_close(region.area, 2.23 * 2.587 - 0.745 * 2.2)

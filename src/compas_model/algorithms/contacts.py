@@ -9,6 +9,7 @@ from compas.geometry import Polygon
 from compas.geometry import bestfit_frame
 from compas.geometry import distance_point_line
 from compas.geometry import is_coplanar
+from compas.geometry import normal_polygon
 from compas.linalg import cross_vectors
 from compas.linalg import dot_vectors
 from compas.linalg import length_vector
@@ -198,7 +199,7 @@ def brep_brep_contacts(
             a_polygons = _face_polygons(a_face)
             if not is_coplanar(a_polygons[0].points, tol=max(tolerance, 1e-9)):
                 continue  # a curved face has no planar contact
-            a_normal = a_polygons[0].normal().unitized()
+            a_normal = normal_polygon(a_polygons[0].points)  # unit; the sign of the winding also for a concave face
 
             for b_face in b_faces:
                 if b_face.area < minimum_area:
@@ -207,7 +208,7 @@ def brep_brep_contacts(
                 b_polygons = _face_polygons(b_face)
                 if not is_coplanar(b_polygons[0].points, tol=max(tolerance, 1e-9)):
                     continue
-                b_normal = b_polygons[0].normal().unitized()
+                b_normal = normal_polygon(b_polygons[0].points)
 
                 if not is_opposite_normal_normal(a_normal, b_normal):
                     continue
